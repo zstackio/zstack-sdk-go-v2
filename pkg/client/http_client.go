@@ -174,6 +174,9 @@ func (cli *ZSHttpClient) httpList(ctx context.Context, urlStr string) (http.Head
 		return nil, nil, errors.Wrapf(err, "%s %s", http.MethodGet, urlStr)
 	}
 
+	if resp == nil {
+		return nil, nil, errors.Errorf("empty JSON response from %s", urlStr)
+	}
 	return respHeader, resp, nil
 }
 
@@ -335,9 +338,12 @@ func (cli *ZSHttpClient) httpPost(ctx context.Context, urlStr string, params jso
 
 	respHeader, resp, err := httputils.JSONRequest(cli.httpClient, ctx, httputils.POST, urlStr, header, params, cli.debug)
 	if err != nil {
-		return "", nil, nil, errors.Wrapf(err, "%s %s %s", http.MethodPost, urlStr, params.String())
+		return "", nil, nil, errors.Wrapf(err, "%s %s", http.MethodPost, urlStr)
 	}
 
+	if resp == nil {
+		return "", nil, nil, errors.Errorf("empty JSON response from %s", urlStr)
+	}
 	var location string
 	if resp.Contains(responseKeyLocation) {
 		location, _ = resp.GetString(responseKeyLocation)
@@ -403,9 +409,12 @@ func (cli *ZSHttpClient) httpPut(ctx context.Context, urlStr string, params json
 
 	respHeader, resp, err := httputils.JSONRequest(cli.httpClient, ctx, httputils.PUT, urlStr, header, params, cli.debug)
 	if err != nil {
-		return "", nil, nil, errors.Wrapf(err, "%s %s %s", http.MethodPut, urlStr, params.String())
+		return "", nil, nil, errors.Wrapf(err, "%s %s", http.MethodPut, urlStr)
 	}
 
+	if resp == nil {
+		return "", nil, nil, errors.Errorf("empty JSON response from %s", urlStr)
+	}
 	var location string
 	if resp.Contains(responseKeyLocation) {
 		location, _ = resp.GetString(responseKeyLocation)
@@ -679,6 +688,9 @@ func parseJSONResponseForHttpWait(resp *http.Response, debug bool) (http.Header,
 		}
 
 		return nil, nil, err
+	}
+	if result == nil {
+		return nil, nil, errors.Errorf("empty JSON response from async job")
 	}
 	return resultHeader, result, nil
 }

@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -725,6 +726,19 @@ func ParseJSONResponse(reqBody string, resp *http.Response, err error, debug boo
 
 	rbody = bytes.TrimSpace(rbody)
 
+	// Successful REST payloads are JSON objects or arrays. Leave an empty
+	// body to the caller, since some operations (such as DELETE) allow it.
+	if resp.StatusCode < 300 {
+		if len(rbody) == 0 {
+			return resp.Header, nil, nil
+		}
+		if (rbody[0] != '{' && rbody[0] != '[') || !json.Valid(rbody) {
+			return resp.Header, nil, fmt.Errorf("HTTP %d returned an invalid JSON response", resp.StatusCode)
+		}
+		result, err := jsonutils.Parse(rbody)
+		return resp.Header, result, err
+	}
+
 	var jrbody jsonutils.JSONObject = nil
 	if len(rbody) > 0 && (rbody[0] == '{' || rbody[0] == '[') {
 		var err error
@@ -735,9 +749,7 @@ func ParseJSONResponse(reqBody string, resp *http.Response, err error, debug boo
 		}
 	}
 
-	if resp.StatusCode < 300 {
-		return resp.Header, jrbody, nil
-	} else if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+	if resp.StatusCode < 400 {
 		ce := newJsonClientErrorFromRequest(resp.Request, reqBody)
 		ce.Code = resp.StatusCode
 		ce.Details = resp.Header.Get("Location")
