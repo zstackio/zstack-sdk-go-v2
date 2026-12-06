@@ -59,6 +59,24 @@ func (cli *ZSClient) QueryVmControlForAction(ctx context.Context, job, vm, actio
 	return cli.vmControlRequest(ctx, job, vm, "v1/api-jobs/"+job, http.MethodGet, nil, action == "destroy" || action == "expunge")
 }
 func (cli *ZSClient) vmControlRequest(ctx context.Context, job, vm, path, method string, body []byte, emptyReceipt bool) (VMControlResult, error) {
+	return cli.resourceJobRequest(ctx, job, path, method, body, func(receipt map[string]json.RawMessage) bool {
+		// APIDestroy/ExpungeVmInstanceEvent have @RestResponse with no fields.
+		if len(receipt) == 0 {
+			return emptyReceipt
+		}
+		if raw, ok := receipt["inventory"]; ok {
+			var inventory struct {
+				UUID string `json:"uuid"`
+			}
+			return json.Unmarshal(raw, &inventory) == nil && inventory.UUID == vm
+		}
+		return string(receipt["success"]) == "true"
+	})
+}
+
+// resourceJobRequest sends one request to the configured Cloud. The caller
+// checks a terminal receipt against the resource and action it persisted.
+func (cli *ZSClient) resourceJobRequest(ctx context.Context, job, path, method string, body []byte, matchesReceipt func(map[string]json.RawMessage) bool) (VMControlResult, error) {
 	target := cli.getRequestURL(path)
 	header, e := cli.getHeader(target, method)
 	if e != nil {
@@ -140,23 +158,8 @@ func (cli *ZSClient) vmControlRequest(ctx context.Context, job, vm, path, method
 	if _, ok := v["location"]; ok {
 		return VMControlResult{}, ErrAsyncResponse
 	}
-	// APIDestroy/ExpungeVmInstanceEvent have @RestResponse with no fields;
-	// a completed successful job is HTTP 200 {}. Other actions remain strict.
-	if emptyReceipt && len(v) == 0 {
-		return VMControlResult{State: "succeeded", JobID: job}, nil
+	if !matchesReceipt(v) {
+		return VMControlResult{}, ErrAsyncResponse
 	}
-	if b, ok := v["inventory"]; ok {
-		var inventory struct {
-			UUID string `json:"uuid"`
-		}
-		if json.Unmarshal(b, &inventory) != nil || inventory.UUID != vm {
-			return VMControlResult{}, ErrAsyncResponse
-		}
-		return VMControlResult{State: "succeeded", JobID: job}, nil
-	}
-	// Empty or unrelated HTTP 200 is not a successful API response.
-	if b, ok := v["success"]; ok && string(b) == "true" {
-		return VMControlResult{State: "succeeded", JobID: job}, nil
-	}
-	return VMControlResult{}, ErrAsyncResponse
+	return VMControlResult{State: "succeeded", JobID: job}, nil
 }

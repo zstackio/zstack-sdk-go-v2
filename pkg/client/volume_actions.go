@@ -106,13 +106,19 @@ func (cli *ZSClient) ResizeRootVolume(uuid string, params param.ResizeRootVolume
 	return &resp, nil
 }
 
-// GetDataVolumeAttachableVm gets DataVolumeAttachableVm by uuid
-func (cli *ZSClient) GetDataVolumeAttachableVm(uuid string) (*view.VmInstanceInventoryView, error) {
-	var resp view.VmInstanceInventoryView
-	if err := cli.GetWithRespKey("v1/volumes", uuid, "", nil, &resp); err != nil {
+// GetDataVolumeAttachableVm lists the candidate VMs for a data volume.
+func (cli *ZSClient) GetDataVolumeAttachableVm(uuid string) ([]view.VmInstanceInventoryView, error) {
+	if !asyncID(uuid) {
+		return nil, ErrAsyncRequest
+	}
+	resp := make([]view.VmInstanceInventoryView, 0)
+	if err := cli.GetWithSpec("v1/volumes", uuid, "candidate-vm-instances", responseKeyInventories, nil, &resp); err != nil {
 		return nil, err
 	}
-	return &resp, nil
+	if resp == nil {
+		return nil, ErrAsyncResponse
+	}
+	return resp, nil
 }
 
 // AttachDataVolumeToHost operates on DataVolumeToHost
