@@ -18,6 +18,8 @@ func TestVMControlSingleSubmission(t *testing.T) {
 	for _, tc := range []struct {
 		action, method, path, body string
 	}{
+		{"pause", "PUT", "/zstack/v1/vm-instances/" + vm + "/actions", `{"pauseVmInstance":{}}`},
+		{"resume", "PUT", "/zstack/v1/vm-instances/" + vm + "/actions", `{"resumeVmInstance":{}}`},
 		{"stop", "PUT", "/zstack/v1/vm-instances/" + vm + "/actions", `{"stopVmInstance":{"type":"grace"}}`},
 		{"force-stop", "PUT", "/zstack/v1/vm-instances/" + vm + "/actions", `{"stopVmInstance":{"type":"cold"}}`},
 		{"destroy", "DELETE", "/zstack/v1/vm-instances/" + vm + "?deleteMode=Enforcing", ""},

@@ -21,6 +21,10 @@ func (cli *ZSClient) ControlVmInstanceAsync(ctx context.Context, job, vm, action
 	path, method := "v1/vm-instances/"+vm+"/actions", http.MethodPut
 	var params any
 	switch action {
+	case "pause":
+		params = map[string]any{"pauseVmInstance": map[string]any{}}
+	case "resume":
+		params = map[string]any{"resumeVmInstance": map[string]any{}}
 	case "stop":
 		params = map[string]any{"stopVmInstance": map[string]any{"type": "grace"}}
 	case "force-stop":
@@ -53,7 +57,7 @@ func (cli *ZSClient) QueryVmControl(ctx context.Context, job, vm string) (VMCont
 // QueryVmControlForAction accepts Cloud's canonical empty-object receipt only
 // for a persisted destroy/expunge action. It is not physical-release evidence.
 func (cli *ZSClient) QueryVmControlForAction(ctx context.Context, job, vm, action string) (VMControlResult, error) {
-	if !asyncID(job) || !asyncID(vm) || (action != "stop" && action != "force-stop" && action != "destroy" && action != "expunge") {
+	if !asyncID(job) || !asyncID(vm) || (action != "pause" && action != "resume" && action != "stop" && action != "force-stop" && action != "destroy" && action != "expunge") {
 		return VMControlResult{}, ErrAsyncRequest
 	}
 	return cli.vmControlRequest(ctx, job, vm, "v1/api-jobs/"+job, http.MethodGet, nil, action == "destroy" || action == "expunge")
