@@ -17,7 +17,7 @@ func TestDataVolumeLifecycleOriginalJobs(t *testing.T) {
 	}{
 		{"detach", http.MethodDelete, dataVolumePath + "/vm-instances?vmUuid=" + dataVolumeVM, `{"inventory":{"uuid":"` + dataVolumeID + `"}}`},
 		{"delete", http.MethodDelete, dataVolumePath + "?deleteMode=Permissive", `{}`},
-		{"expunge", http.MethodPut, dataVolumePath, `{"success":true}`},
+		{"expunge", http.MethodPut, dataVolumePath + "/actions", `{"success":true}`},
 		{"create-offering", http.MethodPost, "/zstack/v1/disk-offerings", `{"inventory":{"uuid":"` + dataVolumeID + `"}}`},
 		{"delete-offering", http.MethodDelete, "/zstack/v1/disk-offerings/" + dataVolumeID + "?deleteMode=Enforcing", `{}`},
 	} {

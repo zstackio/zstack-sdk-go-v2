@@ -39,6 +39,7 @@ func (cli *ZSClient) ControlDataVolumeAsync(ctx context.Context, job, volume, vm
 			return VMControlResult{}, ErrAsyncRequest
 		}
 		method = http.MethodPut
+		path += "/actions"
 		body = []byte(`{"expungeDataVolume":{}}`)
 	default:
 		return VMControlResult{}, ErrAsyncRequest
