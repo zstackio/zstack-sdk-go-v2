@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,6 +18,7 @@ func TestDataVolumeLifecycleOriginalJobs(t *testing.T) {
 	}{
 		{"detach", http.MethodDelete, dataVolumePath + "/vm-instances?vmUuid=" + dataVolumeVM, `{"inventory":{"uuid":"` + dataVolumeID + `"}}`},
 		{"delete", http.MethodDelete, dataVolumePath + "?deleteMode=Permissive", `{}`},
+		{"restore", http.MethodPut, dataVolumePath + "/actions", `{"inventory":{"uuid":"` + dataVolumeID + `","type":"Data"}}`},
 		{"expunge", http.MethodPut, dataVolumePath + "/actions", `{"success":true}`},
 		{"create-offering", http.MethodPost, "/zstack/v1/disk-offerings", `{"inventory":{"uuid":"` + dataVolumeID + `"}}`},
 		{"delete-offering", http.MethodDelete, "/zstack/v1/disk-offerings/" + dataVolumeID + "?deleteMode=Enforcing", `{}`},
@@ -30,6 +32,12 @@ func TestDataVolumeLifecycleOriginalJobs(t *testing.T) {
 				if req.Method != tc.method || req.URL.RequestURI() != tc.path || req.Header.Get("X-Job-UUID") != dataVolumeJob ||
 					req.Header.Get("Authorization") == "" {
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
+				}
+				if tc.action == "restore" {
+					body, err := io.ReadAll(req.Body)
+					if err != nil || string(body) != `{"recoverDataVolume":{}}` {
+						t.Errorf("unexpected recovery body %q: %v", body, err)
+					}
 				}
 				w.WriteHeader(http.StatusAccepted)
 				fmt.Fprintf(w, `{"location":%q}`, dataJobPath)
@@ -63,5 +71,26 @@ func TestDataVolumeLifecycleOriginalJobs(t *testing.T) {
 				t.Fatalf("bad original-job result: %+v, %v", observed, err)
 			}
 		})
+	}
+}
+
+func TestRestoreDataVolumeRejectsUnrelatedReceipt(t *testing.T) {
+	for _, receipt := range []string{
+		`{}`,
+		`{"inventory":{"uuid":"` + dataVolumeVM + `","type":"Data"}}`,
+		`{"inventory":{"uuid":"` + dataVolumeID + `","type":"Root"}}`,
+		`{"inventory":{"uuid":"` + dataVolumeID + `","type":"Data","vmInstanceUuid":"` + dataVolumeVM + `"}}`,
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.Method != http.MethodGet || req.URL.RequestURI() != dataJobPath {
+				t.Errorf("query did not use original job: %s %s", req.Method, req.URL.RequestURI())
+			}
+			fmt.Fprint(w, receipt)
+		}))
+		result, err := dataVolumeTestClient(t, server).QueryDataVolumeControl(context.Background(), dataVolumeJob, dataVolumeID, "restore")
+		server.Close()
+		if err != ErrAsyncResponse || result.State != "" {
+			t.Errorf("unverified receipt %s: %+v, %v", receipt, result, err)
+		}
 	}
 }

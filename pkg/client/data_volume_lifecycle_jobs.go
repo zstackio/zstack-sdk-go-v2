@@ -10,7 +10,7 @@ import (
 	"github.com/zstackio/zstack-sdk-go-v2/pkg/param"
 )
 
-// ControlDataVolumeAsync submits one detach, ordinary delete, or expunge job.
+// ControlDataVolumeAsync submits one detach, ordinary delete, recover, or expunge job.
 // The caller supplies the original job ID and confirms the resulting inventory.
 func (cli *ZSClient) ControlDataVolumeAsync(ctx context.Context, job, volume, vm, action string) (VMControlResult, error) {
 	if cli.readOnly || !asyncID(job) || !asyncID(volume) {
@@ -34,13 +34,16 @@ func (cli *ZSClient) ControlDataVolumeAsync(ctx context.Context, job, volume, vm
 			return VMControlResult{}, ErrAsyncRequest
 		}
 		path += "?deleteMode=Permissive"
-	case "expunge":
+	case "restore", "expunge":
 		if vm != "" {
 			return VMControlResult{}, ErrAsyncRequest
 		}
 		method = http.MethodPut
 		path += "/actions"
 		body = []byte(`{"expungeDataVolume":{}}`)
+		if action == "restore" {
+			body = []byte(`{"recoverDataVolume":{}}`)
+		}
 	default:
 		return VMControlResult{}, ErrAsyncRequest
 	}
@@ -49,7 +52,7 @@ func (cli *ZSClient) ControlDataVolumeAsync(ctx context.Context, job, volume, vm
 
 // QueryDataVolumeControl reads the fixed prior job for the expected action.
 func (cli *ZSClient) QueryDataVolumeControl(ctx context.Context, job, volume, action string) (VMControlResult, error) {
-	if !asyncID(job) || !asyncID(volume) || (action != "detach" && action != "delete" && action != "expunge") {
+	if !asyncID(job) || !asyncID(volume) || (action != "detach" && action != "delete" && action != "restore" && action != "expunge") {
 		return VMControlResult{}, ErrAsyncRequest
 	}
 	job = strings.ToLower(job)
@@ -60,12 +63,14 @@ func volumeControlReceipt(action, volume string) func(map[string]json.RawMessage
 	return func(receipt map[string]json.RawMessage) bool {
 		if raw, ok := receipt["inventory"]; ok {
 			var result struct {
-				ID string `json:"uuid"`
-				VM string `json:"vmInstanceUuid"`
+				ID   string `json:"uuid"`
+				VM   string `json:"vmInstanceUuid"`
+				Type string `json:"type"`
 			}
-			return action == "detach" && json.Unmarshal(raw, &result) == nil && result.ID == volume && result.VM == ""
+			return json.Unmarshal(raw, &result) == nil && result.ID == volume && result.VM == "" &&
+				(action == "detach" || action == "restore" && result.Type == "Data")
 		}
-		return emptyVolumeActionReceipt(receipt)
+		return action != "restore" && emptyVolumeActionReceipt(receipt)
 	}
 }
 
